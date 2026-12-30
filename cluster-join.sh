@@ -90,7 +90,7 @@ TMP_DIR=''
 # GitHub 相关
 GH_KOMARI_REPO='komari-monitor/komari-agent'
 GH_EASYTIER_REPO='EasyTier/EasyTier'
-# 自动 GitHub 加速镜像（按顺序尝试，可用 --gh-proxy 指定或 --no-gh-proxy 关闭）
+# 自动 GitHub 加速镜像（按顺序尝试；镜像优先，全部失败才回退官方直连，可用 --gh-proxy 指定或 --no-gh-proxy 关闭）
 GH_MIRRORS_DEFAULT='https://ghfast.top/ https://gh-proxy.com/ https://ghproxy.net/'
 # IPv6 纯机时会被过滤成「实测可达」的子集
 GH_MIRRORS_ACTIVE="$GH_MIRRORS_DEFAULT"
@@ -386,7 +386,7 @@ lang_load_en() {
     T_DL_INSTALLED='Download tool installed:'
     T_NO_UNZIP='Cannot install unzip automatically; please install it manually and retry'
     T_UNZIP_TRY='unzip / python3 not found, trying to install unzip ...'
-    T_DL_FAILED='download failed (direct and all mirrors)'
+    T_DL_FAILED='download failed (all mirrors and direct)'
     T_DL_REASONS='per-attempt reason:'
     T_DL_NODIR='destination directory does not exist:'
     T_BIN_EMPTY='downloaded file is empty:'
@@ -678,7 +678,7 @@ lang_load_zh() {
     T_DL_INSTALLED='已安装下载工具:'
     T_NO_UNZIP='无法自动安装 unzip，请手动安装后重试'
     T_UNZIP_TRY='未找到 unzip / python3，尝试自动安装 unzip ...'
-    T_DL_FAILED='下载失败（直连与所有镜像均不可用）'
+    T_DL_FAILED='下载失败（所有镜像与直连均不可用）'
     T_DL_REASONS='逐次失败原因:'
     T_DL_NODIR='目标目录不存在:'
     T_BIN_EMPTY='下载到的文件为空:'
@@ -1492,9 +1492,11 @@ http_to_stdout() {
 }
 
 # 生成带镜像的候选 URL 列表（GitHub 加速）
+# 镜像优先：--gh-proxy 指定的前缀 > 内置镜像 > 官方直连兜底。
+# 镜像对 release 资源直链代理成功率高、速度通常更快；直连只在全部镜像失败后才尝试。
 url_candidates() {
-    printf '%s\n' "$1"
     if [ "$NO_GH_PROXY" = 1 ]; then
+        printf '%s\n' "$1"
         return 0
     fi
     if [ -n "$GH_PROXY" ]; then
@@ -1506,6 +1508,8 @@ url_candidates() {
         fi
         printf '%s\n' "${_uc_m%/}/$1"
     done
+    # 官方直连放最后：只有所有镜像都不可用时才尝试
+    printf '%s\n' "$1"
 }
 
 # dl <url> <out> [标签]
@@ -1759,10 +1763,15 @@ et_latest_version() {
         fi
     done
     if [ -z "$_ev_ver" ] && have curl; then
-        _ev_ver=$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
-            "https://github.com/$GH_EASYTIER_REPO/releases/latest" 2>/dev/null \
-            | sed 's#.*/tag/##')
-        case "$_ev_ver" in v[0-9]*) : ;; *) _ev_ver='' ;; esac
+        # 重定向解析同样走候选列表：镜像优先，直连兜底
+        _ev_latest="https://github.com/$GH_EASYTIER_REPO/releases/latest"
+        for _ev_u in $(url_candidates "$_ev_latest"); do
+            # shellcheck disable=SC2086
+            _ev_ver=$(curl $CURL_FAMILY $CURL_PROXY_ARGS -fsSLI -o /dev/null -w '%{url_effective}' \
+                "$_ev_u" 2>/dev/null \
+                | sed 's#.*/tag/##')
+            case "$_ev_ver" in v[0-9]*) break ;; *) _ev_ver='' ;; esac
+        done
     fi
     printf '%s' "$_ev_ver"
 }
@@ -1913,7 +1922,7 @@ General:
       --dry-run        Print what would be done without touching the system
       --lang zh|en     Force the message language (default: TTY=English,
                        non-TTY=follows the system locale)
-      --gh-proxy URL   Use this GitHub acceleration prefix (e.g. https://ghfast.top/)
+      --gh-proxy URL   Use this GitHub acceleration prefix first (e.g. https://ghfast.top/)
       --no-gh-proxy    Do not use any GitHub mirror
       --install-ghproxy URL    Same as --gh-proxy (official installer naming)
       --install-no-mirror      Same as --no-gh-proxy
@@ -2050,7 +2059,7 @@ $APP_NAME v$APP_VERSION —— 服务器集群并网（Komari Agent + EasyTier �
       --dry-run        只打印将要执行的操作，不真正修改系统
       --lang zh|en     强制指定消息语言（默认：TTY 用英文，
                        非 TTY 跟随系统 locale）
-      --gh-proxy URL   指定 GitHub 加速前缀，例如 https://ghfast.top/
+      --gh-proxy URL   指定 GitHub 加速前缀（优先于内置镜像尝试），例如 https://ghfast.top/
       --no-gh-proxy    不使用任何 GitHub 加速镜像
       --install-ghproxy URL    等同于 --gh-proxy（官方安装脚本命名）
       --install-no-mirror      等同于 --no-gh-proxy

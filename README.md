@@ -108,7 +108,7 @@ sudo sh cluster-join.sh --all --yes --lang zh ...   # 非 TTY 也想看中文
 
 ### 1.5 网络不通也能装
 
-所有 GitHub 下载都内置镜像回退：直连失败后依次尝试 `ghfast.top`、`gh-proxy.com`、`ghproxy.net`，可用 `--gh-proxy <前缀>` 换成自己的加速地址，或 `--no-gh-proxy` 关闭。
+所有 GitHub 下载都**优先走内置镜像**：先尝试 `--gh-proxy` 指定的前缀（若有），再依次尝试 `ghfast.top`、`gh-proxy.com`、`ghproxy.net`，全部失败才回退官方直连。可用 `--gh-proxy <前缀>` 换成自己的加速地址，或 `--no-gh-proxy` 关闭镜像。
 
 ---
 
