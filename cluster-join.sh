@@ -3056,10 +3056,12 @@ write_et_service() {
     # 优先使用官方 easytier-cli service install（自动适配 systemd/OpenRC/launchd/Windows）
     if [ "$SERVICE_MODE" = 'systemd' ] || [ "$SERVICE_MODE" = 'openrc' ]; then
         dim "$T_ET_SVC_OFFICIAL"
-        # 参数以 - 开头，故必须用 -- 分隔
+        # core 参数必须用 --core-args 传入（clap 的 num_args=1.. / allow_hyphen_values）。
+        # 仅用 -- 分隔会被 easytier-cli 当作未知选项：unexpected argument '-w' found。
+        # --core-args 要求是最后一个选项，故放在整条命令末尾。
         # shellcheck disable=SC2086
         if run "$ET_CLI" service install --core-path "$ET_CORE" --service-work-dir "$ET_DIR" \
-               --disable-restart-on-failure false -- $ET_ARGS; then
+               --disable-restart-on-failure false --core-args $ET_ARGS; then
             return 0
         fi
         warn "$T_ET_SVC_FALLBACK"
